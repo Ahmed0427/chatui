@@ -127,6 +127,9 @@ Field notes:
   receives `conv_added`.
 - `error` is shown to the user as-is. It never closes the connection,
   except in the pre-login case above.
+- Only known errors reach the user, such as "name taken" or "no such
+  user: x". Anything else is logged on the server and sent as
+  "internal error".
 
 ## 5. Behaviour of each request
 
@@ -147,6 +150,10 @@ Field notes:
 Returns every message newer than `last_msg_id` in conversations the user is
 a member of, ordered by id. The client sends it right after `welcome`, with
 `0` on the first login and its highest seen id after a reconnect.
+
+The result can be larger than one frame, so the server splits it across
+as many `history` frames as needed (about 63 KiB of messages each). There
+is always at least one, even if it is empty.
 
 ### 5.3 create_conv
 
@@ -343,11 +350,14 @@ Rules:
 - Answers to a client's own request (`welcome`, `history`, `error`) use
   `c.reply`, which may block. Only that client's `readLoop` waits, so a
   big sync slows that client down instead of getting it dropped.
+- Each frame write has a 10 second deadline, so a peer that stops reading
+  is dropped.
 - On a write error, `writeLoop` closes `conn` and keeps draining `out`
   until it is closed, so senders never block.
 - Cleanup happens in exactly one place, at the end of `readLoop`. That way
   `out` is never closed twice.
-- Handlers are a `map[string]func(*Client, json.RawMessage)`.
+- Handlers are a `map[string]handler`. A handler returns an error, and
+  `readLoop` turns it into an `error` frame.
 
 ### 7.3 Connection lifecycle
 
