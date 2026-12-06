@@ -1,8 +1,8 @@
 # chatui
 
 A small terminal chat: a Go server with SQLite, and a line-based REPL
-client that also runs on Termux (Android). It has DMs, groups, live
-delivery, offline sync, presence and multiple devices per user.
+client that works in narrow terminals. It has DMs, groups, live delivery,
+offline sync, presence and multiple devices per user.
 
 The full design is in [spec.md](spec.md). This file covers how to use it
 and how the pieces fit together.
@@ -106,16 +106,6 @@ anything unread.
 
 Your own messages appear when the server echoes them back, so a line on
 screen means the server has stored it.
-
-### Termux (Android)
-
-Build and run it on the phone:
-
-```sh
-pkg install golang git make
-git clone <this repo> && cd chatui
-make client NAME=alice ADDR=<server-ip>:7777
-```
 
 ## Architecture
 

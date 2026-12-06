@@ -1,9 +1,9 @@
 # chatui spec
 
-A small terminal chat: one Go server with SQLite, and a REPL client that
-also runs on Termux (Android). It supports DMs, groups, live delivery,
-offline sync and presence. It is built to be small enough to understand
-fully in a couple of hours.
+A small terminal chat: one Go server with SQLite, and a REPL client for
+narrow terminals. It supports DMs, groups, live delivery, offline sync and
+presence. It is built to be small enough to understand fully in a couple
+of hours.
 
 ## 1. Goals and non-goals
 
@@ -11,7 +11,7 @@ Goals:
 
 - One user can be logged in from several devices at once.
 - Messages to offline users are stored and delivered on their next login.
-- The client works on a narrow phone screen (a line-based REPL, not a TUI).
+- The client works in a narrow terminal (a line-based REPL, not a TUI).
 
 Non-goals (keep the code small):
 
@@ -464,8 +464,8 @@ The prompt is redrawn with `rl.SetPrompt` whenever either part changes.
 
 ### 8.6 Commands
 
-Each line of the `/help` output is at most 50 characters, to fit
-a phone screen:
+Each line of the `/help` output is at most 50 characters, to fit a
+narrow terminal:
 
 ```
 /o <name>        open a group or DM by name
@@ -526,4 +526,4 @@ Group `team` = alice, bob, eve. Alice has a DM with dave. Eve is offline.
 2. `server/store`: schema, queries, `sqlc generate`, `store.go`.
 3. `server/`: hub, client loops, handlers, `cmd/server`.
 4. `cmd/client`: replace `fakeServer` with the real connection.
-5. Try two clients locally, then one on Termux.
+5. Try two clients locally, then from another machine.
