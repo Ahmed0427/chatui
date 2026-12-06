@@ -19,15 +19,15 @@ import (
 	"github.com/ahmed0427/chatui/proto"
 )
 
-const help = `/o <name>        open a group or DM by its name
-/o               open the conversation of the latest message
-/x               close the open conversation (back to >)
-/c               list conversations and their unread counts
-/dm <user>       start (or open) a direct message with a user
-/g <name> <u..>  create a group with the given users
+const help = `/o <name>        open a group or DM by name
+/o               open the latest message's chat
+/x               close the open chat
+/c               list chats and unread counts
+/dm <user>       start or open a DM
+/g <name> <u..>  create a group with users
 /w               show who is online
 /q               quit
-<text>           send text to the open conversation`
+<text>           send text to the open chat`
 
 type conv struct {
 	id      int64
