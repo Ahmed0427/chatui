@@ -31,6 +31,10 @@ func (a *app) connect() (net.Conn, error) {
 	defer a.mu.Unlock()
 	a.conn = conn
 	a.welcome(w)
+	err = a.send(proto.TypeSync, proto.Sync{LastMsgID: a.lastID})
+	if err != nil {
+		return nil, errors.Join(err, conn.Close())
+	}
 	return conn, nil
 }
 
@@ -89,7 +93,16 @@ func (a *app) dispatch(env proto.Envelope) error {
 		if err := json.Unmarshal(env.Data, &m); err != nil {
 			return err
 		}
-		a.addMsg(m)
+		a.addMsg(m, true)
+	case proto.TypeHistory:
+		var h proto.History
+		if err := json.Unmarshal(env.Data, &h); err != nil {
+			return err
+		}
+		// The first sync is the backlog, not news, so it stays quiet.
+		for _, m := range h.Messages {
+			a.addMsg(m, false)
+		}
 	case proto.TypeConvAdded:
 		var c proto.Conv
 		if err := json.Unmarshal(env.Data, &c); err != nil {

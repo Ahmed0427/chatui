@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -33,7 +34,11 @@ type conv struct {
 	name    string // group name; "" for a DM, like null on the wire
 	members []string
 	unread  int
+	msgs    []proto.Message // sorted by id
 }
+
+// openBacklog is how many earlier messages opening a conversation shows.
+const openBacklog = 20
 
 // app is the client state. The network goroutine and the REPL both use
 // it, so every field after mu is guarded by mu.
@@ -51,6 +56,7 @@ type app struct {
 	last    *conv  // conversation of the latest incoming message
 	opening string // title to open once its conv_added arrives
 	online  map[string]bool
+	lastID  int64 // highest message id seen, the cursor for sync
 }
 
 // title is how c is shown and opened: the group name, or the other
@@ -115,6 +121,9 @@ func (a *app) open(c *conv) {
 	a.cur, c.unread = c, 0
 	a.rl.SetPrompt(a.prompt())
 	a.show("-- %s (%s) --", a.title(c), strings.Join(c.members, ", "))
+	for _, m := range c.msgs[max(0, len(c.msgs)-openBacklog):] {
+		a.showAt(time.UnixMilli(m.TS), "%s: %s", m.Sender, m.Text)
+	}
 }
 
 // welcome replaces the conversations and presence with the server's.
@@ -154,10 +163,22 @@ func (a *app) addConv(pc proto.Conv) {
 	}
 }
 
-func (a *app) addMsg(m proto.Message) {
+// addMsg stores m and, if notify is set, shows it. Duplicates, which
+// happen where sync and live pushes overlap, are dropped.
+func (a *app) addMsg(m proto.Message, notify bool) {
 	c := a.byID(m.ConvID)
 	if c == nil {
 		a.show("message for unknown conversation %d", m.ConvID)
+		return
+	}
+	i, dup := slices.BinarySearchFunc(c.msgs, m.ID,
+		func(x proto.Message, id int64) int { return cmp.Compare(x.ID, id) })
+	if dup {
+		return
+	}
+	c.msgs = slices.Insert(c.msgs, i, m)
+	a.lastID = max(a.lastID, m.ID)
+	if !notify {
 		return
 	}
 	t := time.UnixMilli(m.TS)
