@@ -2,11 +2,15 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	_ "embed"
 	"errors"
+	"regexp"
 
-	_ "modernc.org/sqlite"
+	"golang.org/x/crypto/bcrypt"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/ahmed0427/chatui/server/store/db"
 )
@@ -16,6 +20,15 @@ import (
 
 //go:embed schema.sql
 var schema string
+
+// Errors meant to be shown to the user as-is.
+var (
+	ErrBadName       = errors.New("names are 2-16 chars of a-z, 0-9 or _")
+	ErrNameTaken     = errors.New("name taken")
+	ErrWrongPassword = errors.New("wrong password")
+)
+
+var nameRE = regexp.MustCompile(`^[a-z0-9_]{2,16}$`)
 
 // Store is the database shared by all connections.
 type Store struct {
@@ -45,4 +58,63 @@ func Open(path string) (*Store, error) {
 // Close closes the database.
 func (s *Store) Close() error {
 	return s.conn.Close()
+}
+
+// Login returns the user, registering it first if the name is new.
+func (s *Store) Login(ctx context.Context, name, pass string) (db.User,
+	error) {
+	u, err := s.Q.GetUserByName(ctx, name)
+	if err == nil {
+		err = bcrypt.CompareHashAndPassword([]byte(u.PassHash),
+			[]byte(pass))
+		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+			return db.User{}, ErrWrongPassword
+		}
+		return u, err
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return db.User{}, err
+	}
+	if !nameRE.MatchString(name) {
+		return db.User{}, ErrBadName
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(pass),
+		bcrypt.DefaultCost)
+	if err != nil {
+		return db.User{}, err
+	}
+	err = s.tx(ctx, func(q *db.Queries) error {
+		if err := claimName(ctx, q, name); err != nil {
+			return err
+		}
+		u, err = q.InsertUser(ctx, db.InsertUserParams{
+			Username: name,
+			PassHash: string(hash),
+		})
+		return err
+	})
+	return u, err
+}
+
+// claimName reserves name for a user or group. Uniqueness is left to the
+// primary key, so two concurrent claims can't both succeed.
+func claimName(ctx context.Context, q *db.Queries, name string) error {
+	err := q.InsertName(ctx, name)
+	var se *sqlite.Error
+	if errors.As(err, &se) &&
+		se.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY {
+		return ErrNameTaken
+	}
+	return err
+}
+
+func (s *Store) tx(ctx context.Context, fn func(*db.Queries) error) error {
+	tx, err := s.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(s.Q.WithTx(tx)); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	return tx.Commit()
 }

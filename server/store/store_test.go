@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -26,5 +27,40 @@ func TestOpenEnforcesForeignKeys(t *testing.T) {
 		"INSERT INTO users (username, pass_hash) VALUES ('x', 'h')")
 	if err == nil {
 		t.Fatal("insert without a names row succeeded")
+	}
+}
+
+func TestLogin(t *testing.T) {
+	s := openTest(t)
+	ctx := t.Context()
+	u, err := s.Login(ctx, "alice", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.Login(ctx, "alice", "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ID != u.ID {
+		t.Fatalf("second login got id %d, want %d", again.ID, u.ID)
+	}
+	_, err = s.Login(ctx, "alice", "nope")
+	if !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("got %v, want ErrWrongPassword", err)
+	}
+	_, err = s.Login(ctx, "Alice!", "pw")
+	if !errors.Is(err, ErrBadName) {
+		t.Fatalf("got %v, want ErrBadName", err)
+	}
+}
+
+func TestLoginNameTakenByGroup(t *testing.T) {
+	s := openTest(t)
+	if err := s.Q.InsertName(t.Context(), "team"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Login(t.Context(), "team", "pw")
+	if !errors.Is(err, ErrNameTaken) {
+		t.Fatalf("got %v, want ErrNameTaken", err)
 	}
 }
