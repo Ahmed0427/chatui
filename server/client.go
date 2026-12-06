@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"time"
 
 	"github.com/ahmed0427/chatui/proto"
 )
@@ -13,6 +14,10 @@ import (
 // outBuffer is how many frames a client may fall behind before it is
 // considered too slow and dropped.
 const outBuffer = 64
+
+// writeTimeout bounds a single frame write, so a peer that stops reading
+// is dropped instead of blocking writeLoop forever.
+const writeTimeout = 10 * time.Second
 
 // client is one TCP connection of a logged-in user.
 type client struct {
@@ -44,7 +49,10 @@ func (c *client) reply(frame []byte) {
 // draining out until it is closed, so senders never block on it.
 func (c *client) writeLoop() {
 	for frame := range c.out {
-		err := proto.WriteFrame(c.conn, json.RawMessage(frame))
+		err := c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+		if err == nil {
+			err = proto.WriteFrame(c.conn, json.RawMessage(frame))
+		}
 		if err != nil {
 			c.drop(err.Error())
 		}
