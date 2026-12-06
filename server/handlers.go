@@ -3,6 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/ahmed0427/chatui/proto"
 	"github.com/ahmed0427/chatui/server/store/db"
@@ -11,6 +15,13 @@ import (
 // historyBudget is the most message JSON put in one history frame,
 // leaving room for the envelope around it.
 const historyBudget = proto.MaxFrame - 1024
+
+const maxText = 2000
+
+var (
+	errTextLength = errors.New("messages are 1 to 2000 characters")
+	errNotMember  = errors.New("not a member of that conversation")
+)
 
 func (s *Server) handleSync(ctx context.Context, c *client,
 	data json.RawMessage) error {
@@ -92,6 +103,55 @@ func (s *Server) handleCreateConv(ctx context.Context, c *client,
 	if err != nil {
 		return err
 	}
+	s.hub.sendTo(ids, frame)
+	return nil
+}
+
+func (s *Server) handleSendMsg(ctx context.Context, c *client,
+	data json.RawMessage) error {
+	var req proto.SendMsg
+	if err := decode(data, &req); err != nil {
+		return err
+	}
+	text := strings.TrimSpace(req.Text)
+	if n := utf8.RuneCountInString(text); n == 0 || n > maxText {
+		return errTextLength
+	}
+	member, err := s.store.Q.IsMember(ctx, db.IsMemberParams{
+		ConvID: req.ConvID,
+		UserID: c.userID,
+	})
+	if err != nil {
+		return err
+	}
+	if !member {
+		return errNotMember
+	}
+	row, err := s.store.Q.InsertMessage(ctx, db.InsertMessageParams{
+		ConvID:    req.ConvID,
+		SenderID:  c.userID,
+		Text:      text,
+		CreatedAt: time.Now().UnixMilli(),
+	})
+	if err != nil {
+		return err
+	}
+	frame, err := proto.Marshal(proto.TypeNewMsg, proto.Message{
+		ID:     row.ID,
+		ConvID: req.ConvID,
+		Sender: c.username,
+		Text:   text,
+		TS:     row.CreatedAt,
+	})
+	if err != nil {
+		return err
+	}
+	ids, err := s.store.Q.ConvMemberIDs(ctx, req.ConvID)
+	if err != nil {
+		return err
+	}
+	// The sender's devices are members too, so they get the echo that
+	// shows the message on screen.
 	s.hub.sendTo(ids, frame)
 	return nil
 }

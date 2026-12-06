@@ -25,7 +25,7 @@ var (
 // publicErrors may be shown to users; anything else is logged and
 // reported as "internal error" so internals don't leak.
 var publicErrors = []error{
-	errLoginFirst, errBadRequest,
+	errLoginFirst, errBadRequest, errTextLength, errNotMember,
 	store.ErrBadName, store.ErrNameTaken, store.ErrWrongPassword,
 	store.ErrNoSuchUser, store.ErrDMSize, store.ErrGroupSize,
 }
@@ -45,6 +45,7 @@ func New(st *store.Store) *Server {
 	s.handlers = map[string]handler{
 		proto.TypeSync:       s.handleSync,
 		proto.TypeCreateConv: s.handleCreateConv,
+		proto.TypeSendMsg:    s.handleSendMsg,
 	}
 	return s
 }
