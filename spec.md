@@ -123,6 +123,9 @@ Field notes:
 - Before a successful `login`, any other type gets an `error` and the
   connection is closed.
 - `login` must arrive within 10 seconds of connecting (read deadline).
+- Pushes can reach a client before its `welcome`. The client skips them:
+  the server builds `welcome` after registering the client, and `sync`
+  fetches the messages.
 - `send_msg` does not get a private reply. The sender sees its own message
   when `new_msg` comes back, on all of its devices.
 - `create_conv` does not get a private reply either: the creator also
@@ -490,10 +493,14 @@ Each line of the `/help` output is at most 65 characters:
 
 ### 8.7 Disconnects
 
-If the connection drops, the client prints `* disconnected, retrying` and
-tries again every 3 seconds. After a new `welcome` it replaces `convs` and
-`online`, then sends `sync{lastMsgID}`. Duplicate messages are dropped by
-`msg_id`.
+If the connection drops, the client prints `* disconnected (reason),
+retrying` and tries again every 3 seconds. The first failed attempt prints
+`* still offline: reason`; later ones stay quiet. Success prints
+`* reconnected`.
+
+After the new `welcome`, known conversations keep their messages and unread
+counts, new ones are added, and `online` is replaced. Then the client sends
+`sync{lastMsgID}`. Duplicate messages are dropped by `msg_id`.
 
 ## 9. Example session
 
