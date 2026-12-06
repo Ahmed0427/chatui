@@ -13,6 +13,7 @@ import (
 const (
 	dialTimeout  = 5 * time.Second
 	loginTimeout = 10 * time.Second
+	retryDelay   = 3 * time.Second
 )
 
 var errNotConnected = errors.New("not connected")
@@ -71,6 +72,32 @@ func login(conn net.Conn, user, pass string) (proto.Welcome, error) {
 	}
 }
 
+// stayConnected reads from conn and reconnects whenever it drops.
+func (a *app) stayConnected(conn net.Conn) {
+	for {
+		err := a.readLoop(conn)
+		a.mu.Lock()
+		a.conn = nil
+		a.reconnected = true
+		a.mu.Unlock()
+		a.show("* disconnected (%v), retrying",
+			errors.Join(err, conn.Close()))
+		reported := false
+		for {
+			time.Sleep(retryDelay)
+			conn, err = a.connect()
+			if err == nil {
+				break
+			}
+			if !reported {
+				a.show("* still offline: %v", err)
+				reported = true
+			}
+		}
+		a.show("* reconnected")
+	}
+}
+
 // readLoop handles frames from conn until reading fails.
 func (a *app) readLoop(conn net.Conn) error {
 	for {
@@ -99,9 +126,8 @@ func (a *app) dispatch(env proto.Envelope) error {
 		if err := json.Unmarshal(env.Data, &h); err != nil {
 			return err
 		}
-		// The first sync is the backlog, not news, so it stays quiet.
 		for _, m := range h.Messages {
-			a.addMsg(m, false)
+			a.addMsg(m, a.reconnected)
 		}
 	case proto.TypeConvAdded:
 		var c proto.Conv

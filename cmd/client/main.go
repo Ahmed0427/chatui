@@ -57,6 +57,9 @@ type app struct {
 	opening string // title to open once its conv_added arrives
 	online  map[string]bool
 	lastID  int64 // highest message id seen, the cursor for sync
+	// reconnected makes history count as unread: after a drop it holds
+	// what arrived while away, not the backlog of the first login.
+	reconnected bool
 }
 
 // title is how c is shown and opened: the group name, or the other
@@ -126,18 +129,23 @@ func (a *app) open(c *conv) {
 	}
 }
 
-// welcome replaces the conversations and presence with the server's.
+// welcome takes the conversations and presence from the server. Known
+// conversations keep their messages and unread counts across reconnects.
 func (a *app) welcome(w proto.Welcome) {
 	a.me = w.Username
-	a.convs = nil
+	convs := make([]*conv, 0, len(w.Convs))
 	for _, pc := range w.Convs {
-		a.convs = append(a.convs, newConv(pc))
+		c := a.byID(pc.ID)
+		if c == nil {
+			c = newConv(pc)
+		}
+		convs = append(convs, c)
 	}
+	a.convs = convs
 	a.online = make(map[string]bool)
 	for _, u := range w.Online {
 		a.online[u] = true
 	}
-	a.show("logged in as %s. /help for commands", a.me)
 }
 
 func newConv(pc proto.Conv) *conv {
@@ -327,10 +335,8 @@ func repl(rl *readline.Instance, addr, user string) error {
 	if err != nil {
 		return err
 	}
-	go func() {
-		err := a.readLoop(conn)
-		a.show("* disconnected: %v", err)
-	}()
+	a.show("logged in as %s. /help for commands", user)
+	go a.stayConnected(conn)
 	for {
 		line, err := rl.ReadLine()
 		if errors.Is(err, io.EOF) || errors.Is(err, readline.ErrInterrupt) {
