@@ -26,7 +26,9 @@ Non-goals (keep the code small):
 chatui/
 ├── cmd/
 │   ├── server/main.go      // flags, open DB, listen, accept loop
-│   └── client/main.go      // REPL client
+│   └── client/
+│       ├── main.go         // REPL, state, commands
+│       └── conn.go         // dial, login, read loop, send
 ├── proto/                  // shared by server and client
 │   ├── frame.go            // ReadFrame / WriteFrame
 │   └── types.go            // Envelope and all payload structs
