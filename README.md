@@ -27,7 +27,6 @@ login with that password. After that, the same password is required.
 | `make build`    | builds `bin/server` and `bin/client`                  |
 | `make server`   | builds and runs the server                            |
 | `make client`   | builds and runs a client; needs `NAME=<user>`         |
-| `make android`  | builds `bin/client-android` for arm64 Android         |
 | `make test`     | runs all tests with the race detector                 |
 | `make check`    | gofmt, go vet and tests, as run before each commit    |
 | `make generate` | regenerates the sqlc code in `server/store/db`        |
@@ -110,16 +109,13 @@ screen means the server has stored it.
 
 ### Termux (Android)
 
-Building on the phone is the simplest way:
+Build and run it on the phone:
 
 ```sh
 pkg install golang git make
 git clone <this repo> && cd chatui
 make client NAME=alice ADDR=<server-ip>:7777
 ```
-
-Or run `make android` on a computer and copy `bin/client-android` to the
-phone.
 
 ## Architecture
 
