@@ -9,7 +9,7 @@ and how the pieces fit together.
 
 ## Quick start
 
-You need Go 1.27 or newer.
+You need Go 1.24.4 or newer.
 
 ```sh
 make server                # terminal 1: listens on :7777, uses chat.db
