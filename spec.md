@@ -338,7 +338,11 @@ func (c *Client) send(frame []byte) {
 
 Rules:
 
-- Only `writeLoop` writes to `conn`. Everything else calls `c.send`.
+- Only `writeLoop` writes to `conn`. Others queue frames on `out`.
+- Pushes from the hub use `c.send`, which never blocks.
+- Answers to a client's own request (`welcome`, `history`, `error`) use
+  `c.reply`, which may block. Only that client's `readLoop` waits, so a
+  big sync slows that client down instead of getting it dropped.
 - On a write error, `writeLoop` closes `conn` and keeps draining `out`
   until it is closed, so senders never block.
 - Cleanup happens in exactly one place, at the end of `readLoop`. That way

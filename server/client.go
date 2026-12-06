@@ -33,6 +33,13 @@ func (c *client) send(frame []byte) {
 	}
 }
 
+// reply queues an answer to c's own request. It may block: only c's
+// readLoop waits, which slows c down instead of dropping it. It can't
+// block forever, because writeLoop drains out even after a write error.
+func (c *client) reply(frame []byte) {
+	c.out <- frame
+}
+
 // writeLoop is the only writer to conn. After a write error it keeps
 // draining out until it is closed, so senders never block on it.
 func (c *client) writeLoop() {

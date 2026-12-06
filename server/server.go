@@ -154,7 +154,7 @@ func (s *Server) welcome(ctx context.Context, c *client) error {
 	if err != nil {
 		return err
 	}
-	c.send(frame)
+	c.reply(frame)
 	return nil
 }
 
@@ -210,7 +210,7 @@ func (s *Server) readLoop(ctx context.Context, log *slog.Logger, c *client) {
 			log.Error("error frame", "err", err)
 			continue
 		}
-		c.send(frame)
+		c.reply(frame)
 	}
 }
 
