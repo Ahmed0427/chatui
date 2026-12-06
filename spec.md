@@ -31,6 +31,7 @@ chatui/
 │   ├── frame.go            // ReadFrame / WriteFrame
 │   └── types.go            // Envelope and all payload structs
 ├── server/
+│   ├── server.go           // accept, login, welcome, read loop
 │   ├── hub.go              // who is online
 │   ├── client.go           // per-connection read/write loops
 │   ├── handlers.go         // one func per message type
