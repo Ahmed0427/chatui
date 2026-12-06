@@ -2,9 +2,20 @@ module github.com/ahmed0427/chatui
 
 go 1.27.0
 
-require github.com/ergochat/readline v0.1.3
+require (
+	github.com/ergochat/readline v0.1.3
+	modernc.org/sqlite v1.64.0
+)
 
 require (
-	golang.org/x/sys v0.15.0 // indirect
+	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/google/uuid v1.6.0 // indirect
+	github.com/mattn/go-isatty v0.0.24 // indirect
+	github.com/ncruces/go-strftime v1.1.0 // indirect
+	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.9.0 // indirect
+	modernc.org/libc v1.80.1 // indirect
+	modernc.org/mathutil v1.7.1 // indirect
+	modernc.org/memory v1.12.1 // indirect
 )
