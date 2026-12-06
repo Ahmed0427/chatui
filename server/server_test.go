@@ -134,3 +134,14 @@ func TestLoginErrors(t *testing.T) {
 		t.Fatalf("error %q", e.Message)
 	}
 }
+
+func TestSyncEmpty(t *testing.T) {
+	addr := startServer(t)
+	alice, _ := login(t, addr, "alice")
+	alice.send(proto.TypeSync, proto.Sync{})
+	var h proto.History
+	alice.expect(proto.TypeHistory, &h)
+	if h.Messages == nil || len(h.Messages) != 0 {
+		t.Fatalf("history %#v, want an empty list", h.Messages)
+	}
+}
