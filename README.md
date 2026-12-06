@@ -74,21 +74,23 @@ bin/client -user alice -addr localhost:7777
 
 ### Commands
 
-```
-/o <name>        open a group or DM by name
-/o               open the latest message's chat
-/x               close the open chat
-/c               list chats and unread counts
-/dm <user>       start or open a DM
-/g <name> <u..>  create a group with users
-/w               show who is online
-<text>           send text to the open chat
-/q               quit the client (or Ctrl-D)
-```
+| Command            | What it does                                        |
+|--------------------|-----------------------------------------------------|
+| `/o <name>`        | open a group, or the DM with that user              |
+| `/o`               | open the chat of the latest incoming message        |
+| `/x`               | close the open chat; the prompt goes back to `> `   |
+| `/c`               | list chats, marking the open one and unread counts  |
+| `/dm <user>`       | start a DM, or open it if it already exists         |
+| `/g <name> <u..>`  | create a group called `name` with the given users   |
+| `/w`               | show who is online                                  |
+| `<text>`           | send text to the open chat                          |
+| `/help`, `/h`      | print a short version of this list                  |
+| `/q`, Ctrl-D       | quit the client                                     |
 
-`/help` or `/h` prints this list. Usernames and group names share one
-namespace, so `/o <name>` always means exactly one conversation. Names are
-2 to 16 characters of `a-z`, `0-9` and `_`.
+Usernames and group names share one namespace, so `/o <name>` always means
+exactly one chat. Names are 2 to 16 characters of `a-z`, `0-9` and `_`.
+Messages are 1 to 2000 characters. When you create a chat it opens once the
+server confirms it; errors such as "name taken" are printed instead.
 
 ### Reading the screen
 
