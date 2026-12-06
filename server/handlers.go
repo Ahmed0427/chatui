@@ -62,3 +62,36 @@ func replyHistory(c *client, msgs []proto.Message) error {
 	c.reply(frame)
 	return nil
 }
+
+func (s *Server) handleCreateConv(ctx context.Context, c *client,
+	data json.RawMessage) error {
+	var req proto.CreateConv
+	if err := decode(data, &req); err != nil {
+		return err
+	}
+	creator := db.User{ID: c.userID, Username: c.username}
+	conv, created, err := s.store.CreateConv(ctx, creator, req.Members,
+		req.Name)
+	if err != nil {
+		return err
+	}
+	pc, err := s.protoConv(ctx, conv)
+	if err != nil {
+		return err
+	}
+	frame, err := proto.Marshal(proto.TypeConvAdded, pc)
+	if err != nil {
+		return err
+	}
+	if !created {
+		// Every member already knows this DM; only the asker needs it.
+		c.reply(frame)
+		return nil
+	}
+	ids, err := s.store.Q.ConvMemberIDs(ctx, conv.ID)
+	if err != nil {
+		return err
+	}
+	s.hub.sendTo(ids, frame)
+	return nil
+}

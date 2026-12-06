@@ -43,7 +43,8 @@ type Server struct {
 func New(st *store.Store) *Server {
 	s := &Server{store: st, hub: newHub()}
 	s.handlers = map[string]handler{
-		proto.TypeSync: s.handleSync,
+		proto.TypeSync:       s.handleSync,
+		proto.TypeCreateConv: s.handleCreateConv,
 	}
 	return s
 }

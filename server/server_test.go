@@ -145,3 +145,41 @@ func TestSyncEmpty(t *testing.T) {
 		t.Fatalf("history %#v, want an empty list", h.Messages)
 	}
 }
+
+func TestCreateConv(t *testing.T) {
+	addr := startServer(t)
+	bob, _ := login(t, addr, "bob")
+	alice, _ := login(t, addr, "alice")
+	var p proto.Presence
+	bob.expect(proto.TypePresence, &p)
+
+	alice.send(proto.TypeCreateConv,
+		proto.CreateConv{Members: []string{"bob"}, Name: "team"})
+	for _, tc := range []*testConn{alice, bob} {
+		var conv proto.Conv
+		tc.expect(proto.TypeConvAdded, &conv)
+		if conv.Name == nil || *conv.Name != "team" ||
+			len(conv.Members) != 2 {
+			t.Fatalf("conv %+v", conv)
+		}
+	}
+
+	alice.send(proto.TypeCreateConv, proto.CreateConv{Members: []string{"bob"}})
+	var dm proto.Conv
+	alice.expect(proto.TypeConvAdded, &dm)
+	bob.expect(proto.TypeConvAdded, &dm)
+	alice.send(proto.TypeCreateConv, proto.CreateConv{Members: []string{"bob"}})
+	var again proto.Conv
+	alice.expect(proto.TypeConvAdded, &again)
+	if dm.Name != nil || again.ID != dm.ID {
+		t.Fatalf("dm %+v, again %+v", dm, again)
+	}
+
+	alice.send(proto.TypeCreateConv,
+		proto.CreateConv{Members: []string{"bob"}, Name: "bob"})
+	var e proto.Error
+	alice.expect(proto.TypeError, &e)
+	if e.Message != "name taken" {
+		t.Fatalf("error %q", e.Message)
+	}
+}
