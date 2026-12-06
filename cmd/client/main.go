@@ -251,14 +251,14 @@ func (a *app) handle(line string) (quit bool) {
 		a.rl.SetPrompt(a.prompt())
 	case "/c":
 		for _, c := range a.convs {
-			line := a.title(c)
+			row := a.title(c)
 			if c == a.cur {
-				line += " (open)" // "*" is reserved for events
+				row += " (open)" // "*" is reserved for events
 			}
 			if c.unread > 0 {
-				line += fmt.Sprintf(" (%d new)", c.unread)
+				row += fmt.Sprintf(" (%d new)", c.unread)
 			}
-			a.show("%s", line)
+			a.show("%s", row)
 		}
 	case "/dm":
 		if len(f) != 2 {
