@@ -1,48 +1,16 @@
-// Chat REPL client. For now it talks to a fake server (fakeServer);
-// the next step replaces that with a real TCP connection.
+// Command client is the chat REPL. For now it talks to a fake server;
+// the real connection replaces fakeServer next.
 package main
 
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/ergochat/readline"
-)
-
-type conv struct {
-	name    string // group name; "" for a DM (null on the wire)
-	members []string
-	unread  int
-}
-
-// title is how a conv is shown and opened: the group name, or the
-// other member's username for a DM.
-func (c *conv) title() string {
-	if c.name != "" {
-		return c.name
-	}
-	for _, m := range c.members {
-		if m != me {
-			return m
-		}
-	}
-	return me
-}
-
-var (
-	me    = "alice"
-	mu    sync.Mutex // network goroutine and the REPL share state
-	convs = []*conv{
-		{name: "team", members: []string{"alice", "bob", "eve"}},
-		{members: []string{"alice", "dave"}},
-	}
-	cur    *conv // open conversation, nil at start
-	last   *conv // conv of the latest incoming message; "/o" jumps there
-	online = map[string]bool{"bob": true}
-	rl     *readline.Instance
 )
 
 const help = `/o <name>        open a group or DM by its name
@@ -55,21 +23,55 @@ const help = `/o <name>        open a group or DM by its name
 /q               quit
 <text>           send text to the open conversation`
 
-// show prints a line ABOVE the prompt without destroying what the user
-// is typing. This is the whole trick that makes a REPL chat usable.
-func show(format string, a ...any) {
-	ts := time.Now().Format("15:04")
-	fmt.Fprintf(rl.Stdout(), ts+" "+format+"\n", a...)
+type conv struct {
+	name    string // group name; "" for a DM, like null on the wire
+	members []string
+	unread  int
 }
 
-// prompt is "team (3)> ": open conv, then total unread if any.
-func prompt() string {
+// app is the client state. The network goroutine and the REPL both use
+// it, so every field after mu is guarded by mu.
+type app struct {
+	rl *readline.Instance
+
+	mu     sync.Mutex
+	me     string
+	convs  []*conv
+	cur    *conv // open conversation, nil when none is
+	last   *conv // conversation of the latest incoming message
+	online map[string]bool
+}
+
+// title is how c is shown and opened: the group name, or the other
+// member's username for a DM.
+func (a *app) title(c *conv) string {
+	if c.name != "" {
+		return c.name
+	}
+	for _, m := range c.members {
+		if m != a.me {
+			return m
+		}
+	}
+	return a.me
+}
+
+// show prints a line above the prompt and redraws what the user was
+// typing below it, which keeps a REPL chat usable while messages arrive.
+func (a *app) show(format string, args ...any) {
+	ts := time.Now().Format("15:04")
+	fmt.Fprintf(a.rl.Stdout(), ts+" "+format+"\n", args...)
+}
+
+// prompt is like "team (3)> ": the open conversation, then the total
+// unread count if there is any.
+func (a *app) prompt() string {
 	total, p := 0, ""
-	for _, c := range convs {
+	for _, c := range a.convs {
 		total += c.unread
 	}
-	if cur != nil {
-		p = cur.title()
+	if a.cur != nil {
+		p = a.title(a.cur)
 	}
 	if total > 0 {
 		p += fmt.Sprintf(" (%d)", total)
@@ -77,59 +79,58 @@ func prompt() string {
 	return strings.TrimSpace(p) + "> "
 }
 
-func find(name string) *conv {
-	for _, c := range convs {
-		if c.title() == name {
+func (a *app) find(name string) *conv {
+	for _, c := range a.convs {
+		if a.title(c) == name {
 			return c
 		}
 	}
 	return nil
 }
 
-func open(c *conv) {
-	cur, c.unread = c, 0
-	rl.SetPrompt(prompt())
-	show("-- %s (%s) --", c.title(), strings.Join(c.members, ", "))
+func (a *app) open(c *conv) {
+	a.cur, c.unread = c, 0
+	a.rl.SetPrompt(a.prompt())
+	a.show("-- %s (%s) --", a.title(c), strings.Join(c.members, ", "))
 }
 
-// incoming is what the real client does on a new_msg push.
-func incoming(convName, sender, text string) {
-	mu.Lock()
-	defer mu.Unlock()
-	c := find(convName)
-	if c == cur {
-		show("%s: %s", sender, text)
+func (a *app) incoming(convName, sender, text string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := a.find(convName)
+	if c == a.cur {
+		a.show("%s: %s", sender, text)
 		return
 	}
-	c.unread, last = c.unread+1, c
-	rl.SetPrompt(prompt())
+	c.unread, a.last = c.unread+1, c
+	a.rl.SetPrompt(a.prompt())
 	if c.name != "" {
-		show("[%s] %s: %s", c.name, sender, text)
+		a.show("[%s] %s: %s", c.name, sender, text)
 	} else {
-		show("[%s]: %s", c.title(), text) // DM: title == sender
+		a.show("[%s]: %s", a.title(c), text) // in a DM, title is the sender
 	}
 }
 
-func presence(user string, on bool) {
-	mu.Lock()
-	online[user] = on
-	mu.Unlock()
+func (a *app) presence(user string, on bool) {
+	a.mu.Lock()
+	a.online[user] = on
+	a.mu.Unlock()
 	state := "offline"
 	if on {
 		state = "online"
 	}
-	show("* %s is %s", user, state)
+	a.show("* %s is %s", user, state)
 }
 
 // fakeServer plays a script of pushes, as if other people were chatting.
-func fakeServer() {
+func (a *app) fakeServer() {
 	script := []func(){
-		func() { incoming("team", "bob", "morning!") },
-		func() { presence("eve", true) },
-		func() { incoming("dave", "dave", "hey, got a sec?") },
-		func() { incoming("team", "eve", "hi all") },
-		func() { incoming("dave", "dave", "ping") },
-		func() { presence("bob", false) },
+		func() { a.incoming("team", "bob", "morning!") },
+		func() { a.presence("eve", true) },
+		func() { a.incoming("dave", "dave", "hey, got a sec?") },
+		func() { a.incoming("team", "eve", "hi all") },
+		func() { a.incoming("dave", "dave", "ping") },
+		func() { a.presence("bob", false) },
 	}
 	for i := 0; ; i++ {
 		time.Sleep(4 * time.Second)
@@ -137,113 +138,124 @@ func fakeServer() {
 	}
 }
 
-func handle(line string) (quit bool) {
-	mu.Lock()
-	defer mu.Unlock()
+func (a *app) handle(line string) (quit bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if !strings.HasPrefix(line, "/") {
-		if cur == nil {
-			show("nothing open: /o <name>")
+		if a.cur == nil {
+			a.show("nothing open: /o <name>")
 			return false
 		}
-		// Real client: send send_msg, and print nothing yet.
-		// The line appears when the server echoes new_msg back.
-		name := cur.title()
-		go func() { time.Sleep(150 * time.Millisecond); incoming(name, me, line) }()
+		name := a.title(a.cur)
+		go func() {
+			time.Sleep(150 * time.Millisecond)
+			a.incoming(name, a.me, line)
+		}()
 		return false
 	}
 	f := strings.Fields(line)
 	switch f[0] {
 	case "/o":
-		c := last
+		c := a.last
 		if len(f) > 1 {
-			c = find(f[1])
+			c = a.find(f[1])
 		}
 		if c == nil {
-			show("no such conversation (see /c)")
+			a.show("no such conversation (see /c)")
 			break
 		}
-		open(c)
+		a.open(c)
 	case "/x":
-		if cur == nil {
-			show("nothing open")
+		if a.cur == nil {
+			a.show("nothing open")
 			break
 		}
-		show("-- closed %s --", cur.title())
-		cur = nil
-		rl.SetPrompt(prompt())
+		a.show("-- closed %s --", a.title(a.cur))
+		a.cur = nil
+		a.rl.SetPrompt(a.prompt())
 	case "/c":
-		for _, c := range convs {
-			line := c.title()
-			if c == cur {
+		for _, c := range a.convs {
+			line := a.title(c)
+			if c == a.cur {
 				line += " (open)" // "*" is reserved for events
 			}
 			if c.unread > 0 {
 				line += fmt.Sprintf(" (%d new)", c.unread)
 			}
-			show("%s", line)
+			a.show("%s", line)
 		}
 	case "/dm":
 		if len(f) != 2 {
-			show("usage: /dm <user>")
+			a.show("usage: /dm <user>")
 			break
 		}
-		if c := find(f[1]); c != nil && c.name == "" {
-			open(c) // the server also returns an existing DM
+		if c := a.find(f[1]); c != nil && c.name == "" {
+			a.open(c)
 			break
 		}
-		convs = append(convs, &conv{members: []string{me, f[1]}})
-		open(convs[len(convs)-1])
+		a.convs = append(a.convs, &conv{members: []string{a.me, f[1]}})
+		a.open(a.convs[len(a.convs)-1])
 	case "/g":
 		if len(f) < 3 {
-			show("usage: /g <name> <user>...")
+			a.show("usage: /g <name> <user>...")
 			break
 		}
-		if find(f[1]) != nil {
-			show("name %q is taken", f[1]) // real check is server side
+		if a.find(f[1]) != nil {
+			a.show("name %q is taken", f[1])
 			break
 		}
-		members := append([]string{me}, f[2:]...)
-		convs = append(convs, &conv{name: f[1], members: members})
-		open(convs[len(convs)-1])
+		members := append([]string{a.me}, f[2:]...)
+		a.convs = append(a.convs, &conv{name: f[1], members: members})
+		a.open(a.convs[len(a.convs)-1])
 	case "/w":
 		var on []string
-		for u, ok := range online {
+		for u, ok := range a.online {
 			if ok {
 				on = append(on, u)
 			}
 		}
-		show("online: %s", strings.Join(on, ", "))
+		a.show("online: %s", strings.Join(on, ", "))
 	case "/q":
 		return true
 	case "/help", "/h":
-		fmt.Fprintln(rl.Stdout(), help)
+		fmt.Fprintln(a.rl.Stdout(), help)
 	default:
-		show("unknown command, try /help")
+		a.show("unknown command, try /help")
 	}
 	return false
 }
 
 func main() {
-	var err error
-	rl, err = readline.New(prompt())
+	rl, err := readline.New("> ")
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
-	defer rl.Close()
-
-	show("logged in as %s. /help for commands", me)
-	go fakeServer()
-
+	a := &app{
+		rl: rl,
+		me: "alice",
+		convs: []*conv{
+			{name: "team", members: []string{"alice", "bob", "eve"}},
+			{members: []string{"alice", "dave"}},
+		},
+		online: map[string]bool{"bob": true},
+	}
+	a.show("logged in as %s. /help for commands", a.me)
+	go a.fakeServer()
 	for {
 		line, err := rl.ReadLine()
 		if err == io.EOF || err == readline.ErrInterrupt {
-			return
+			break
 		}
 		if line = strings.TrimSpace(line); line == "" {
 			continue
 		}
-		if handle(line) {
-			return
+		if a.handle(line) {
+			break
 		}
+	}
+	if err := rl.Close(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
