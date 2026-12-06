@@ -83,8 +83,8 @@ bin/client -user alice -addr localhost:7777
 /dm <user>       start or open a DM
 /g <name> <u..>  create a group with users
 /w               show who is online
-/q               quit
 <text>           send text to the open chat
+/q               quit the client (or Ctrl-D)
 ```
 
 `/help` or `/h` prints this list. Usernames and group names share one

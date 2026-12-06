@@ -26,8 +26,8 @@ const help = `/o <name>        open a group or DM by name
 /dm <user>       start or open a DM
 /g <name> <u..>  create a group with users
 /w               show who is online
-/q               quit
-<text>           send text to the open chat`
+<text>           send text to the open chat
+/q               quit the client (or Ctrl-D)`
 
 type conv struct {
 	id      int64

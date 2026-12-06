@@ -475,8 +475,8 @@ a phone screen:
 /dm <user>       start or open a DM
 /g <name> <u..>  create a group with users
 /w               show who is online
-/q               quit
 <text>           send text to the open chat
+/q               quit the client (or Ctrl-D)
 ```
 
 - `/o` takes a name, never a number. Because names are unique, there is
